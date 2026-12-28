@@ -1,0 +1,83 @@
+# Render.com deployment configuration for SmartAgri-AI
+# Supports both Docker and native Python/Node.js deployments
+
+services:
+  # Backend API Service (FastAPI)
+  - type: web
+    name: smartagri-backend
+    env: docker
+    region: oregon
+    plan: free
+    branch: main
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    envVars:
+      # MongoDB Connection - IMPORTANT: Set this in Render Dashboard
+      # 1. Create free cluster at https://www.mongodb.com/cloud/atlas
+      # 2. Get connection string (connection string format: mongodb+srv://username:password@cluster.mongodb.net/FinalProject)
+      # 3. Add to Render dashboard: Environment tab -> Add Environment Variable
+      # 4. Name: MONGODB_URL, Value: your MongoDB Atlas connection string
+      # Note: App will start without MongoDB but auth features won't work
+      - key: MONGODB_URL
+        sync: false
+      - key: DATABASE_NAME
+        value: FinalProject
+      
+      # JWT Configuration
+      - key: SECRET_KEY
+        generateValue: true  # Auto-generate secure secret
+      - key: JWT_ALGORITHM
+        value: HS256
+      - key: JWT_EXPIRATION_MINUTES
+        value: "10080"
+      
+      # Google OAuth
+      - key: GOOGLE_CLIENT_ID
+        value: 745305741156-di4f6tc9o7p6773hp21mh60u16m3anik.apps.googleusercontent.com
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false  # Set this in Render dashboard
+      
+      # API Keys
+      - key: GROQ_API_KEY
+        sync: false  # Required for AI chatbot
+      - key: OPENWEATHER_API_KEY
+        sync: false  # Optional: for weather features
+      - key: NEWSAPI_KEY
+        sync: false  # Optional: for news features
+      
+      # MEMORY OPTIMIZATION FOR RENDER FREE TIER (512MB)
+      - key: LOW_MEMORY_MODE
+        value: "true"
+      - key: ENVIRONMENT
+        value: production
+      - key: TF_CPP_MIN_LOG_LEVEL
+        value: "3"
+      
+      # Note: PORT is automatically provided by Render
+      # Note: WEB_CONCURRENCY is automatically set by Render based on plan
+    
+    healthCheckPath: /health
+  
+  # Frontend Service (React + Vite)
+  - type: static
+    name: smartagri-frontend
+    buildCommand: cd frontend && npm install && npm run build
+    staticPublishPath: ./frontend/dist
+    branch: main
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: https://smartagri-backend-ckcz.onrender.com  # Must match backend service URL in Render
+      - key: VITE_GOOGLE_CLIENT_ID
+        value: 745305741156-di4f6tc9o7p6773hp21mh60u16m3anik.apps.googleusercontent.com
+    
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://smartagri-backend-ckcz.onrender.com/api/*  # Proxy API requests to backend
+      - type: rewrite
+        source: /*
+        destination: /index.html  # SPA routing support
+
+# Database (Use MongoDB Atlas free tier)
+# Sign up at: https://www.mongodb.com/cloud/atlas
+# Get connection string and add to MONGODB_URL environment variable
